@@ -20,7 +20,7 @@ With a host name, the script first connects to the host with ssh:
 - If `kiro-cli` is not installed there, it stops and tells you to run `curl -fsSL https://cli.kiro.dev/install | bash` on the host.
 - If `kiro-cli` is installed, the script creates `~/.local/share/kiro-cli` on the host if necessary.
 
-After a successful login, it copies `~/.local/share/kiro-cli/data.sqlite3` to the host with scp.
+After a successful login, it copies `~/.local/share/kiro-cli/data.sqlite3` to the host with scp. That file also holds your saved chats and settings, so the copy replaces the host's. The script keeps the host's old file as `data.sqlite3.bak`.
 
 Needs: `unshare` with unprivileged user namespaces, `wslview` (package `wslu`), and `ssh`/`scp` for the copy.
 

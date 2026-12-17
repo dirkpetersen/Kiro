@@ -47,7 +47,8 @@ while kill -0 $k 2>/dev/null; do
       if read -rs -t 1 cb; then
         case $cb in
           '') ;;
-          http://localhost:"$port"/*|http://127.0.0.1:"$port"/*)
+          # Port not found in the URL: accept any port.
+          http://localhost:${port:-[0-9]*}/*|http://127.0.0.1:${port:-[0-9]*}/*)
             if curl -fsS -o /dev/null "$cb"; then printf '\n%s✓ %s sign-in done%s\n' "$g" "$what" "$r"; break; fi
             printf '\nkiro-cli did not accept it. Try again: ' ;;
           *) printf '\nThat address must start with http://localhost:%s/ . Try again: ' "${port:-<port>}" ;;

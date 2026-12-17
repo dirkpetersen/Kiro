@@ -13,7 +13,8 @@ grep -qi microsoft /proc/sys/kernel/osrelease || exec kiro-cli login "$@"
 if [ -n "$host" ]; then
   # Check before login, so nobody signs in for nothing. Non-login ssh PATH may miss ~/.local/bin.
   ssh "$host" 'command -v kiro-cli >/dev/null || [ -x ~/.local/bin/kiro-cli ] || exit 3
-    mkdir -p ~/.local/share/kiro-cli' || {
+    mkdir -p ~/.local/share/kiro-cli
+    f=~/.local/share/kiro-cli/data.sqlite3; [ ! -f $f ] || cp -p $f $f.bak' || {
     [ $? = 3 ] && echo "kiro-cli is not installed on $host. Run this there first: curl -fsSL https://cli.kiro.dev/install | bash" \
       || echo "Cannot reach $host with ssh."
     exit 1; }
@@ -40,6 +41,7 @@ unshare -rm sh -c 'd=$1; shift
 
 if [ -n "$host" ]; then
   # The file holds your refresh token: scp keeps its 0600 mode on a new remote file.
+  # It also holds chats and settings, so this replaces the host's; the ssh check above kept data.sqlite3.bak.
   scp ~/.local/share/kiro-cli/data.sqlite3 "$host":.local/share/kiro-cli/ \
     && echo "Copied the Kiro login to $host." \
     || { echo "Copy to $host failed."; exit 1; }
