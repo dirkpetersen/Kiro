@@ -22,6 +22,8 @@ With a host name, the script first connects to the host with ssh:
 
 After a successful login, it copies `~/.local/share/kiro-cli/data.sqlite3` to the host with scp. That file also holds your saved chats and settings, so the copy replaces the host's. The script keeps the host's old file as `data.sqlite3.bak`.
 
+On a Linux machine that is not WSL, `kiro-wsl login <host>` runs the normal `kiro-cli login` and then does the same check and copy.
+
 Needs: `unshare` with unprivileged user namespaces, `wslview` (package `wslu`), and `ssh`/`scp` for the copy.
 
 ## kiro-ssh
@@ -58,6 +60,14 @@ Needs: `curl`.
 `data.sqlite3` holds your refresh token. Anyone who has a copy is signed in as you. Its mode is `0600`. scp keeps that mode on a new file, but not on a file that already exists on the host.
 
 The address that you paste holds a single-use code. Only the `kiro-cli` process that started the login can redeem it (PKCE).
+
+## Test
+
+```bash
+contrib/test.sh
+```
+
+It runs both scripts with a fake `kiro-cli`, `ssh` and `scp`. It does not use the network and does not log in. Needs `python3` and `curl`. On WSL it skips the `kiro-wsl` part.
 
 ## Limits
 

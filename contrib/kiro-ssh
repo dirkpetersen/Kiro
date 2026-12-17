@@ -10,7 +10,7 @@ shift
 [ -n "${SSH_CONNECTION:-}${SSH_TTY:-}${SSH_CLIENT:-}" ] || exec kiro-cli login "$@"
 
 d=$(mktemp -d)
-trap 'kill ${w:-} ${k:-} 2>/dev/null || true; rm -rf "$d"' EXIT
+trap 'kill ${k:-} 2>/dev/null || true; rm -rf "$d"' EXIT
 : > "$d/url"
 # kiro-cli calls this in place of a browser, once per URL (portal, then the external IdP).
 printf '#!/bin/sh\necho "$1" >> %s/url\n' "$d" > "$d/xdg-open"

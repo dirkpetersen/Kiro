@@ -9,7 +9,6 @@ set -euo pipefail
 shift
 host=
 case ${1:-} in -*|'') ;; *) host=$1; shift ;; esac
-grep -qi microsoft /proc/sys/kernel/osrelease || exec kiro-cli login "$@"
 if [ -n "$host" ]; then
   # Check before login, so nobody signs in for nothing. Non-login ssh PATH may miss ~/.local/bin.
   ssh "$host" 'command -v kiro-cli >/dev/null || [ -x ~/.local/bin/kiro-cli ] || exit 3
@@ -20,24 +19,28 @@ if [ -n "$host" ]; then
     exit 1; }
 fi
 
-d=$(mktemp -d)
-trap 'kill ${w:-} ${k:-} 2>/dev/null || true; rm -rf "$d"' EXIT
-: > "$d/url"
-# kiro-cli calls this in place of a browser, once per URL (portal, then the external IdP).
-printf '#!/bin/sh\necho "$1" >> %s/url\n' "$d" > "$d/xdg-open"
-chmod +x "$d/xdg-open"
+if ! grep -qi microsoft /proc/sys/kernel/osrelease; then
+  kiro-cli login "$@"   # not WSL: the normal browser login works, only the copy below is ours
+else
+  d=$(mktemp -d)
+  trap 'kill ${w:-} 2>/dev/null || true; rm -rf "$d"' EXIT
+  : > "$d/url"
+  # kiro-cli calls this in place of a browser, once per URL (portal, then the external IdP).
+  printf '#!/bin/sh\necho "$1" >> %s/url\n' "$d" > "$d/xdg-open"
+  chmod +x "$d/xdg-open"
 
-echo 6.6.0-generic > "$d/osrelease"
-# Open each URL from outside the namespace, where Windows interop works.
-( n=0
-  while :; do
-    m=$(wc -l < "$d/url")
-    while [ "$n" -lt "$m" ]; do n=$((n+1)); wslview "$(sed -n "${n}p" "$d/url")"; done
-    sleep 0.2
-  done ) & w=$!
-unshare -rm sh -c 'd=$1; shift
-  mount --bind "$d/osrelease" /proc/sys/kernel/osrelease
-  PATH="$d:$PATH" BROWSER="$d/xdg-open" exec kiro-cli login "$@"' sh "$d" "$@"
+  echo 6.6.0-generic > "$d/osrelease"
+  # Open each URL from outside the namespace, where Windows interop works.
+  ( n=0
+    while :; do
+      m=$(wc -l < "$d/url")
+      while [ "$n" -lt "$m" ]; do n=$((n+1)); wslview "$(sed -n "${n}p" "$d/url")"; done
+      sleep 0.2
+    done ) & w=$!
+  unshare -rm sh -c 'd=$1; shift
+    mount --bind "$d/osrelease" /proc/sys/kernel/osrelease
+    PATH="$d:$PATH" BROWSER="$d/xdg-open" exec kiro-cli login "$@"' sh "$d" "$@"
+fi
 
 if [ -n "$host" ]; then
   # The file holds your refresh token: scp keeps its 0600 mode on a new remote file.
