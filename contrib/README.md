@@ -8,6 +8,12 @@ Both scripts send every command except `login` to `kiro-cli` unchanged. Put them
 
 Use on WSL.
 
+Install:
+
+```bash
+mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/kiro-wsl https://raw.githubusercontent.com/dirkpetersen/Kiro/headless/contrib/kiro-wsl && chmod +x ~/.local/bin/kiro-wsl
+```
+
 ```bash
 kiro-wsl login             # sign in with the Windows browser
 kiro-wsl login myserver    # sign in, then copy the login to myserver
