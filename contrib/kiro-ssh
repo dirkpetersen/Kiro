@@ -1,0 +1,69 @@
+#!/bin/bash
+# kiro-ssh: wrapper for kiro-cli on a headless box over SSH. "kiro-ssh login" uses browser sign-in where
+# kiro-cli would force the device flow: kiro-cli sees the SSH variables. We hide them, show the URLs, and
+# send the browser's failed http://localhost redirect back to kiro-cli with curl (or use a forwarded port:
+# ssh -L 4649:localhost:4649 -L 6588:localhost:6588 <host>). Other commands go to kiro-cli unchanged.
+set -euo pipefail
+
+[ "${1:-}" = login ] || exec kiro-cli "$@"
+shift
+[ -n "${SSH_CONNECTION:-}${SSH_TTY:-}${SSH_CLIENT:-}" ] || exec kiro-cli login "$@"
+
+d=$(mktemp -d)
+trap 'kill ${w:-} ${k:-} 2>/dev/null || true; rm -rf "$d"' EXIT
+: > "$d/url"
+# kiro-cli calls this in place of a browser, once per URL (portal, then the external IdP).
+printf '#!/bin/sh\necho "$1" >> %s/url\n' "$d" > "$d/xdg-open"
+chmod +x "$d/xdg-open"
+
+# ssh mode: kiro-cli runs in the background, we talk to the user.
+env -u SSH_CLIENT -u SSH_CONNECTION -u SSH_TTY PATH="$d:$PATH" BROWSER="$d/xdg-open" \
+  kiro-cli login "$@" < /dev/null > "$d/log" 2>&1 & k=$!
+
+b=$'\033[1m' g=$'\033[32m' r=$'\033[0m'
+printf '%sKiro sign-in from a remote box%s\n' "$b" "$r"
+printf 'Tip: connect with "ssh -L 4649:localhost:4649 -L 6588:localhost:6588 %s" and the steps finish on their own.\n' "$(hostname -s)"
+
+n=0
+while kill -0 $k 2>/dev/null; do
+  if [ "$n" -lt "$(wc -l < "$d/url")" ]; then
+    n=$((n+1))
+    u=$(sed -n "${n}p" "$d/url")
+    case $u in
+      https://app.kiro.dev/*) what=Kiro ;;
+      https://login.microsoftonline.com/*) what=Microsoft ;;
+      *) what=identity ;;
+    esac
+    # Each step returns to its own port (portal, then Entra); only accept the one this URL asked for.
+    port=$(printf '%s' "$u" | sed -n 's/.*redirect_uri=http%3A%2F%2Flocalhost%3A\([0-9]*\).*/\1/p')
+    printf '\n%sStep %d: %s sign-in%s\n' "$b" "$n" "$what" "$r"
+    # The portal falls back to its own web sign-in if the URL is cut, so offer a clickable OSC 8 link.
+    printf '1. Ctrl+click this link (or copy ALL of it, it ends with ...%s):\n\n' "${u: -20}"
+    printf '\033]8;;%s\033\\%s\033]8;;\033\\\n\n' "$u" "$u"
+    printf '2. Sign in. The browser then shows an error page for http://localhost:%s/...\n' "${port:-<port>}"
+    printf '3. Copy that address from the address bar, paste it here and press Enter: '
+    while :; do
+      # Poll, so a forwarded port (callback arrives without us) also moves on.
+      if read -rs -t 1 cb; then
+        case $cb in
+          '') ;;
+          http://localhost:"$port"/*|http://127.0.0.1:"$port"/*)
+            if curl -fsS -o /dev/null "$cb"; then printf '\n%s✓ %s sign-in done%s\n' "$g" "$what" "$r"; break; fi
+            printf '\nkiro-cli did not accept it. Try again: ' ;;
+          *) printf '\nThat address must start with http://localhost:%s/ . Try again: ' "${port:-<port>}" ;;
+        esac
+      elif ! kill -0 $k 2>/dev/null || [ "$(wc -l < "$d/url")" -gt "$n" ]; then
+        printf '\n%s✓ %s sign-in done%s\n' "$g" "$what" "$r"; break
+      fi
+    done
+  fi
+  sleep 0.2
+done
+rc=0; wait $k || rc=$?; k=
+echo
+if [ $rc = 0 ]; then
+  printf '%s%s%s\n' "$g" "$(tr '\r' '\n' < "$d/log" | grep -v '^[▰▱]' | grep . | tail -n 1)" "$r"
+else
+  echo "Login failed. Last output of kiro-cli:"; tr '\r' '\n' < "$d/log" | grep -v '^[▰▱]' | grep . | tail -n 5
+fi
+exit $rc
